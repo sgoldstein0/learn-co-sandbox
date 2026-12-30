@@ -1,0 +1,58 @@
+name: One-time Mac graphics check
+on:
+  push:
+    branches: [mac-hardware-check-37]
+    paths: ['.github/workflows/mac-hardware-check.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 4
+    steps:
+      - name: Check a native window and OpenGL pixel readback
+        shell: bash
+        run: |
+          set -eu
+          test "$(uname -m)" = arm64
+          cat > "$RUNNER_TEMP/probe.m" <<'EOF'
+          #import <AppKit/AppKit.h>
+          #import <OpenGL/gl3.h>
+          #include <stdio.h>
+          int main(void) {
+            @autoreleasepool {
+              puts("CPU arm64"); fflush(stdout);
+              [NSApplication sharedApplication];
+              [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+              [NSApp finishLaunching];
+              NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,96,96)
+                styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+              if (!window || !window.contentView) return 10;
+              puts("AppKit window ready"); fflush(stdout);
+              NSOpenGLPixelFormatAttribute attrs[] = {
+                NSOpenGLPFAOpenGLProfile, NSOpenGLProfileVersion4_1Core, NSOpenGLPFADoubleBuffer,
+                NSOpenGLPFAColorSize, 24, NSOpenGLPFADepthSize, 24, 0};
+              NSOpenGLPixelFormat *fmt = [[NSOpenGLPixelFormat alloc] initWithAttributes:attrs];
+              if (!fmt) { puts("No 4.1 format"); return 11; }
+              NSOpenGLContext *ctx = [[NSOpenGLContext alloc] initWithFormat:fmt shareContext:nil];
+              if (!ctx) return 12;
+              [ctx setView:window.contentView];
+              [window orderFront:nil];
+              [ctx makeCurrentContext]; [ctx update];
+              GLint major=0,minor=0,limit=0,profile=0;
+              glGetIntegerv(GL_MAJOR_VERSION,&major); glGetIntegerv(GL_MINOR_VERSION,&minor);
+              glGetIntegerv(GL_MAX_TEXTURE_SIZE,&limit);
+              glGetIntegerv(GL_CONTEXT_PROFILE_MASK,&profile);
+              printf("OpenGL %d.%d core %d texture limit %d\n",major,minor,profile&1,limit);
+              GLubyte px[4]={0};
+              glViewport(0,0,96,96); glClearColor(.25,.50,.75,1); glClear(GL_COLOR_BUFFER_BIT);
+              glReadBuffer(GL_BACK); glReadPixels(25,25,1,1,GL_RGBA,GL_UNSIGNED_BYTE,px);
+              GLenum error=glGetError();
+              printf("Readback %u %u %u error %u\n",px[0],px[1],px[2],error);
+              [ctx flushBuffer]; [ctx clearDrawable]; [window orderOut:nil];
+              return !(major==4 && minor>=1 && (profile&1) && limit>=8192 && !error &&
+                px[0]>=62 && px[0]<=65 && px[1]>=126 && px[1]<=129 && px[2]>=190 && px[2]<=193);
+            }
+          }
+          EOF
+          xcrun clang -arch arm64 -fobjc-arc -Wno-deprecated-declarations -framework AppKit -framework OpenGL "$RUNNER_TEMP/probe.m" -o "$RUNNER_TEMP/probe"
+          "$RUNNER_TEMP/probe"
