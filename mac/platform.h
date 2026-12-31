@@ -1,6 +1,7 @@
 // Foundry macOS host. Window, input capture release and OpenGL lifecycle.
 // Tests use a disposable timing marker. The host opens no network connections.
 // Compile with DELAY_TEST for synthetic service latency and close tests.
+#include <stdio.h>
 #include <signal.h>
 #include <OpenGL/gl3.h>
 static int e_isTest;
@@ -12,7 +13,6 @@ static int cancelTest;
 /* Darwin platform ABI for machine records, built as part of a single TU.
    Apple types that cross the ObjC boundary have explicit, non-variadic signatures. */
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <dlfcn.h>
@@ -416,3 +416,4 @@ static void e_endHost37(void){
  if(window37){DO(window37,"close");release37(&window37);}
  if(pool37)DO(pool37,"drain");
 }
+
