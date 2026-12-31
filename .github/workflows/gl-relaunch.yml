@@ -1,0 +1,130 @@
+name: Apple silicon OpenGL window and relaunch check
+on:
+  push:
+    branches: [mac-hardware-check-37]
+    paths: ['.github/workflows/gl-relaunch.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 9
+    steps:
+      - name: Test a small independent OpenGL 4.1 app on repeated launches
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -sm)" = 'Darwin arm64'
+          uname -sm
+          sw_vers -productVersion
+          mkdir "$RUNNER_TEMP/window-test"
+          cd "$RUNNER_TEMP/window-test"
+          mkdir -p GLCheck.app/Contents/MacOS
+          cat > GLCheck.app/Contents/Info.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleExecutable</key><string>GLCheck</string>
+          <key>CFBundleIdentifier</key><string>local.test.glwindow</string>
+          <key>CFBundleName</key><string>GLCheck</string>
+          <key>NSPrincipalClass</key><string>NSApplication</string>
+          </dict></plist>
+          PLIST
+          cat > window.m <<'SRC'
+          #import <AppKit/AppKit.h>
+          #import <OpenGL/gl3.h>
+          #include <unistd.h>
+          #include <signal.h>
+          #include <stdio.h>
+          static FILE *events;
+          static void stage(const char *s) { fprintf(events,"%s\n",s); fflush(events); }
+          static void deadline(int sig) { _exit(124); }
+          int main(void) {
+           @autoreleasepool {
+            signal(SIGALRM,deadline);
+            alarm(40);
+            NSString *root=NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent;
+            events=fopen([[root stringByAppendingPathComponent:@"events"] fileSystemRepresentation],"a");
+            if (!events) return 2;
+            stage("process");
+            [NSApplication sharedApplication];
+            [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+            [NSApp finishLaunching];
+            NSWindow *w=[[NSWindow alloc] initWithContentRect:NSMakeRect(10,10,192,128)
+              styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
+            w.releasedWhenClosed=NO;
+            NSOpenGLPixelFormatAttribute attr[]={NSOpenGLPFAOpenGLProfile,NSOpenGLProfileVersion4_1Core,
+              NSOpenGLPFADoubleBuffer,NSOpenGLPFAColorSize,24,NSOpenGLPFADepthSize,24,0};
+            stage("pixel format");
+            NSOpenGLPixelFormat *fmt=[[NSOpenGLPixelFormat alloc] initWithAttributes:attr];
+            if (!fmt) return 3;
+            stage("context");
+            NSOpenGLContext *ctx=[[NSOpenGLContext alloc] initWithFormat:fmt shareContext:nil];
+            if (!ctx) return 4;
+            ctx.view=w.contentView;
+            [ctx makeCurrentContext]; [ctx update];
+            GLint major=0,minor=0;
+            glGetIntegerv(GL_MAJOR_VERSION,&major);
+            glGetIntegerv(GL_MINOR_VERSION,&minor);
+            stage("shader");
+            GLuint shader=glCreateShader(GL_VERTEX_SHADER);
+            const char *source="#version 410 core\nvoid main(){gl_Position=vec4(0.,0.,0.,1.);}";
+            glShaderSource(shader,1,&source,NULL); glCompileShader(shader);
+            GLint ok=0; glGetShaderiv(shader,GL_COMPILE_STATUS,&ok); glDeleteShader(shader);
+            glViewport(0,0,192,128); glClearColor(0.125,0.5,0.875,1); glClear(GL_COLOR_BUFFER_BIT);
+            GLubyte pix[4]={0}; glReadBuffer(GL_BACK); glReadPixels(16,16,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pix);
+            fprintf(events,"GL %d.%d %s pixel %u %u %u\n",major,minor,glGetString(GL_RENDERER),pix[0],pix[1],pix[2]); fflush(events);
+            if (!ok || major<4 || (major==4&&minor<1) || glGetError() || pix[0]!=32 || (pix[1]<127||pix[1]>128) || pix[2]!=223) return 5;
+            [w makeKeyAndOrderFront:nil]; [ctx flushBuffer];
+            [NSApp activateIgnoringOtherApps:YES];
+            NSDate *end=[NSDate dateWithTimeIntervalSinceNow:1.5];
+            while (end.timeIntervalSinceNow>0) {
+             NSEvent *event=[NSApp nextEventMatchingMask:NSEventMaskAny untilDate:end inMode:NSDefaultRunLoopMode dequeue:YES];
+             if (event) [NSApp sendEvent:event];
+             [NSApp updateWindows];
+            }
+            if (!w.visible) return 6;
+            [ctx clearDrawable]; [NSOpenGLContext clearCurrentContext]; [w close];
+            stage("visible and closed");
+            return 0;
+           }
+          }
+          SRC
+          cat > repeat.swift <<'DRIVER'
+          import AppKit
+          let root=URL(fileURLWithPath:FileManager.default.currentDirectoryPath)
+          let app=root.appendingPathComponent("GLCheck.app")
+          let marker=root.appendingPathComponent("events")
+          let temporary=root.appendingPathComponent("Temporary")
+          let ordinary=ProcessInfo.processInfo.environment["HOME"]!
+          try FileManager.default.createDirectory(at:temporary.appendingPathComponent("Library/Application Support"),withIntermediateDirectories:true)
+          func trial(_ mode:String) -> Bool {
+           let cfg=NSWorkspace.OpenConfiguration()
+           cfg.createsNewApplicationInstance=true
+           cfg.activates=true
+           if mode=="temporary" {cfg.environment=["HOME": temporary.path]}
+           if mode=="explicit" {cfg.environment=["HOME": ordinary]}
+           try! Data().write(to:marker)
+           let begin=Date()
+           var process:NSRunningApplication?
+           var failed=false
+           NSWorkspace.shared.openApplication(at:app,configuration:cfg) { p,err in process=p; failed=(err != nil) }
+           while !failed && process?.isTerminated != true && Date().timeIntervalSince(begin)<52 {
+             RunLoop.current.run(until:Date().addingTimeInterval(0.15))
+           }
+           let report=(try? String(contentsOf:marker,encoding:.utf8)) ?? ""
+           let success = !failed && process?.isTerminated==true && report.hasSuffix("visible and closed\n")
+           print(mode,Int(Date().timeIntervalSince(begin)),report.replacingOccurrences(of:"\n",with:" | "),success ? "PASS" : "FAIL")
+           fflush(stdout)
+           return success
+          }
+          var failures=0
+          for mode in ["default","default","temporary","temporary","explicit","default"] {
+           if !trial(mode){ failures += 1 }
+          }
+          print("Failed probes",failures)
+          exit(failures==0 ? 0 : 1)
+          DRIVER
+          xcrun clang -arch arm64 -fobjc-arc -Wno-deprecated-declarations -framework AppKit -framework OpenGL window.m -o GLCheck.app/Contents/MacOS/GLCheck
+          codesign --force --sign - --timestamp=none GLCheck.app
+          codesign --verify --strict GLCheck.app
+          xcrun swift repeat.swift
