@@ -1,0 +1,7 @@
+BEGIN()
+BUDGET(4194304,8388608,536870912)
+SOURCE("placeholder.entail")
+FINALIZE()
+TARGET("windows")
+MACHINE("native.entail")
+OUTPUT("Rebuilt.exe")

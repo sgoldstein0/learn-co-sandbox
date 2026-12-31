@@ -1,0 +1,29 @@
+name: Foundry engine
+on:
+  push:
+    branches: [foundry-engine]
+permissions: {}
+jobs:
+  renderer:
+    if: github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Check out this public source revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --quiet --no-tags --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Rebuild offline demo and verify reference functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B web/pack.py
+          node mac/emit.mjs
+          node tests/verify.mjs
+      - name: Link all programs, read back terrain and HUD pixels and reopen twice
+        shell: bash
+        run: bash mac/test.sh

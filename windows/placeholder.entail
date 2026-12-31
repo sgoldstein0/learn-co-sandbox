@@ -1,0 +1,3 @@
+SCENE_FUNCTION("pilot",[])
+RETURN("0")
+END()

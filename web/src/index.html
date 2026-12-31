@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>FOUNDRY • Kiln Basin / 01</title>
+<style>
+:root{color-scheme:dark;--hot:#ffb357;--dim:#aed0d5;--line:#afc8c944}
+*{box-sizing:border-box}
+body{margin:0;background:#101b24;overflow:hidden;color:#f8f6ee;font:13px 'Segoe UI',sans-serif}
+#scene{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
+#scene:active{cursor:grabbing}
+#hud{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#07151f99,transparent 18%,transparent 74%,#06131be0)}
+header,footer{position:absolute;left:3.3%;right:3.3%;display:flex;align-items:center;gap:18px}
+header{top:4.5%}footer{bottom:4.7%;align-items:flex-end;justify-content:space-between}
+#badge{width:42px;height:42px;image-rendering:pixelated}
+h1{font:800 23px 'Segoe UI',sans-serif;letter-spacing:.19em;margin:0}
+small,.metrics,button,.scale{font:600 12px Consolas,monospace;letter-spacing:.08em;text-transform:uppercase}
+small{color:var(--hot)}
+header .desc{padding:.5em 1.6em;border-left:1px solid var(--line);color:#e5eded}
+.metrics{margin-left:auto;display:flex;align-items:center;gap:14px}
+.live{display:inline-block;width:8px;height:8px;background:#91ebe4;border-radius:50%;margin-right:8px}
+#title{font-size:clamp(24px,3vw,50px);letter-spacing:-.038em;font-weight:650;line-height:1.13;margin:6px 0 10px}
+#guide{color:#cbd5d6;font-size:14px}
+nav{display:flex;gap:6px;pointer-events:auto}
+button{background:#12232cbc;color:#e5efef;min-height:40px;padding:0 15px;cursor:pointer;border:1px solid var(--line);border-radius:3px;backdrop-filter:blur(5px)}
+button:hover,button:focus-visible{border-color:white}
+button[aria-pressed=true]{color:#15232a;background:var(--hot);border-color:var(--hot)}
+#fire{color:var(--hot)}
+#aim{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#status{position:absolute;background:#081824f0;left:12%;right:12%;top:40%;color:white;font-size:18px;padding:1em}
+@media(max-width:1000px){header .desc,#guide{display:none}nav{gap:3px}button{padding:0 9px}}
+@media(max-width:720px){footer{flex-wrap:wrap}nav{flex-wrap:wrap}.metrics span:last-child{display:none}h1{font-size:17px}}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Foundry three-dimensional walker test range"></canvas>
+<canvas id="aim"></canvas>
+<div id="hud">
+<header><canvas id="badge" width="32" height="32"></canvas><h1>FOUNDRY</h1><small class="desc">Entail &nbsp; / &nbsp; Graphics test &nbsp; 01</small>
+<div class="metrics"><span><i class="live"></i><b id="state">Running</b></span><span id="perf">WebGL 2</span></div></header>
+<footer><div><small>Range &nbsp; 01 &nbsp; / &nbsp; Tern survey walker</small><div id="title">Kiln Basin</div>
+<div id="guide">Drag to orbit &nbsp; · &nbsp; Wheel to zoom &nbsp; · &nbsp; H hides controls</div></div>
+<nav aria-label="Range controls">
+<button id="track" aria-pressed="true">1 Track</button><button id="cab" aria-pressed="false">2 Cab</button><button id="free" aria-pressed="false">3 Free</button><button id="pause" title="Space">Pause</button><button id="fire">F Pulse</button><button id="reset" title="R">Reset</button>
+</nav></footer>
+</div>
+<div id="status" hidden></div>
+<script>
+"use strict";
+function fail(err){const t=document.querySelector("#status");t.hidden=false;t.textContent=String(err);document.body.dataset.error=String(err)}
+window.addEventListener("error",e=>fail(e.message));
+try{
+const DATA=__DATA__;
+__ENGINE__
+}catch(err){fail(err.stack||err)}
+</script>
+</body>
+</html>
